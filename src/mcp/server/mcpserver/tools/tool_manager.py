@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol
 
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.tools.base import Tool
@@ -11,6 +11,7 @@ from mcp.types import Icon, ToolAnnotations
 if TYPE_CHECKING:
     from mcp.server.context import LifespanContextT, RequestT
     from mcp.server.mcpserver.context import Context
+    from mcp.server.mcpserver.tools.base import _TimeoutController
 
 logger = get_logger(__name__)
 
@@ -45,6 +46,10 @@ class ToolManager:
         icons: list[Icon] | None = None,
         meta: dict[str, Any] | None = None,
         structured_output: bool | None = None,
+        timeout_seconds: float | None = None,
+        rate_limit: int | None = None,
+        rate_limit_window_seconds: float | None = None,
+        timeout_controller: _TimeoutController | None = None,
     ) -> Tool:
         """Add a tool to the server."""
         tool = Tool.from_function(
@@ -56,6 +61,10 @@ class ToolManager:
             icons=icons,
             meta=meta,
             structured_output=structured_output,
+            timeout_seconds=timeout_seconds,
+            rate_limit=rate_limit,
+            rate_limit_window_seconds=rate_limit_window_seconds,
+            timeout_controller=timeout_controller,
         )
         existing = self._tools.get(tool.name)
         if existing:

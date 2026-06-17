@@ -3,6 +3,7 @@
 import logging
 from typing import Annotated, Literal
 
+import anyio
 import pytest
 from inline_snapshot import snapshot
 from pydantic import BaseModel, Field
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from mcp import MCPError
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.tools import base as tools_base
 from mcp.shared.exceptions import UrlElicitationRequiredError
 from mcp.types import (
     URL_ELICITATION_REQUIRED,
@@ -111,6 +113,90 @@ async def test_call_tool_tool_error_becomes_error_result(connect: Connect) -> No
 
     assert result == snapshot(
         CallToolResult(content=[TextContent(text="Error executing tool flux: flux capacitor offline")], is_error=True)
+    )
+
+
+@requirement("mcpserver:tool:timeout")
+async def test_call_tool_timeout_becomes_error_result(connect: Connect) -> None:
+    """A configured execution timeout is reported as an is_error result instead of hanging the server."""
+    mcp = MCPServer("limits")
+
+    @mcp.tool(timeout_seconds=0)
+    async def slow() -> str:
+        await anyio.sleep_forever()
+        return "done"
+
+    async with connect(mcp) as client:
+        with anyio.fail_after(5):
+            result = await client.call_tool("slow", {})
+
+    assert result == snapshot(CallToolResult(content=[TextContent(text="Tool slow timed out after 0 seconds")], is_error=True))
+
+
+@requirement("mcpserver:tool:rate-limit")
+async def test_call_tool_rate_limit_rejects_excess_calls(connect: Connect, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A configured rate limit allows the first N calls in a window and rejects later calls."""
+    now = 100.0
+
+    def fake_current_time() -> float:
+        return now
+
+    monkeypatch.setattr(tools_base, "_current_time", fake_current_time)
+
+    mcp = MCPServer("limits")
+
+    @mcp.tool(rate_limit=2, rate_limit_window_seconds=10)
+    def ping() -> str:
+        return "pong"
+
+    async with connect(mcp) as client:
+        first = await client.call_tool("ping", {})
+        second = await client.call_tool("ping", {})
+        third = await client.call_tool("ping", {})
+
+        now += 10
+        fourth = await client.call_tool("ping", {})
+
+    assert first == snapshot(CallToolResult(content=[TextContent(text="pong")], structured_content={"result": "pong"}))
+    assert second == snapshot(CallToolResult(content=[TextContent(text="pong")], structured_content={"result": "pong"}))
+    assert third == snapshot(
+        CallToolResult(
+            content=[TextContent(text="Tool ping exceeded rate limit of 2 calls per 10 seconds. Retry after 10 seconds.")],
+            is_error=True,
+        )
+    )
+    assert fourth == snapshot(CallToolResult(content=[TextContent(text="pong")], structured_content={"result": "pong"}))
+
+
+@requirement("mcpserver:tool:timeout")
+@requirement("mcpserver:tool:rate-limit")
+async def test_call_tool_timeout_and_rate_limit_can_be_combined(connect: Connect, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Timeout and rate-limit controls compose on the same tool."""
+    now = 200.0
+
+    def fake_current_time() -> float:
+        return now
+
+    monkeypatch.setattr(tools_base, "_current_time", fake_current_time)
+
+    mcp = MCPServer("limits")
+
+    @mcp.tool(timeout_seconds=0, rate_limit=1, rate_limit_window_seconds=10)
+    async def slow() -> str:
+        await anyio.sleep_forever()
+        return "done"
+
+    async with connect(mcp) as client:
+        with anyio.fail_after(5):
+            first = await client.call_tool("slow", {})
+        second = await client.call_tool("slow", {})
+
+    assert first == snapshot(CallToolResult(content=[TextContent(text="Tool slow timed out after 0 seconds")], is_error=True))
+    assert second == snapshot(
+        CallToolResult(
+            content=[TextContent(text="Tool slow exceeded rate limit of 1 calls per 10 seconds. Retry after 10 seconds.")],
+            is_error=True,
+        )
     )
 
 

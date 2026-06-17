@@ -10,6 +10,7 @@ from mcp.server.context import LifespanContextT, RequestT
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.tools import Tool, ToolManager
+from mcp.server.mcpserver.tools import base as tools_base
 from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase, FuncMetadata
 from mcp.types import TextContent, ToolAnnotations
 
@@ -62,6 +63,40 @@ class TestAddTools:
         with caplog.at_level(logging.WARNING):
             manager = ToolManager(True, tools=[original_tool, original_tool])
             assert "Tool already exists: sum" in caplog.text
+
+    def test_add_tool_with_execution_controls(self):
+        def ping() -> str:  # pragma: no cover
+            return "pong"
+
+        manager = ToolManager()
+        tool = manager.add_tool(
+            ping,
+            timeout_seconds=1.5,
+            rate_limit=3,
+            rate_limit_window_seconds=10,
+        )
+
+        assert tool.timeout_seconds == 1.5
+        assert tool.rate_limit == 3
+        assert tool.rate_limit_window_seconds == 10
+        assert tool._rate_limiter is not None
+        assert tool._timeout_controller is not None
+
+    def test_add_tool_requires_rate_limit_window(self):
+        def ping() -> str:  # pragma: no cover
+            return "pong"
+
+        manager = ToolManager()
+        with pytest.raises(ValueError, match="rate_limit_window_seconds is required"):
+            manager.add_tool(ping, rate_limit=3)
+
+    def test_add_tool_requires_rate_limit(self):
+        def ping() -> str:  # pragma: no cover
+            return "pong"
+
+        manager = ToolManager()
+        with pytest.raises(ValueError, match="rate_limit is required"):
+            manager.add_tool(ping, rate_limit_window_seconds=10)
 
     @pytest.mark.anyio
     async def test_async_function(self):

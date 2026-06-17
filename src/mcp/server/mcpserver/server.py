@@ -468,6 +468,10 @@ class MCPServer(Generic[LifespanResultT]):
         icons: list[Icon] | None = None,
         meta: dict[str, Any] | None = None,
         structured_output: bool | None = None,
+        timeout_seconds: float | None = None,
+        rate_limit: int | None = None,
+        rate_limit_window_seconds: float | None = None,
+        timeout_controller: Any | None = None,
     ) -> None:
         """Add a tool to the server.
 
@@ -486,6 +490,10 @@ class MCPServer(Generic[LifespanResultT]):
                 - If None, auto-detects based on the function's return type annotation
                 - If True, creates a structured tool (return type annotation permitting)
                 - If False, unconditionally creates an unstructured tool
+            timeout_seconds: Optional maximum tool execution time in seconds
+            rate_limit: Optional maximum number of calls allowed within the rate-limit window
+            rate_limit_window_seconds: Rate-limit window in seconds; required when rate_limit is set
+            timeout_controller: Internal timeout controller used by tests
         """
         self._tool_manager.add_tool(
             fn,
@@ -496,6 +504,10 @@ class MCPServer(Generic[LifespanResultT]):
             icons=icons,
             meta=meta,
             structured_output=structured_output,
+            timeout_seconds=timeout_seconds,
+            rate_limit=rate_limit,
+            rate_limit_window_seconds=rate_limit_window_seconds,
+            timeout_controller=timeout_controller,
         )
 
     def remove_tool(self, name: str) -> None:
@@ -518,6 +530,10 @@ class MCPServer(Generic[LifespanResultT]):
         icons: list[Icon] | None = None,
         meta: dict[str, Any] | None = None,
         structured_output: bool | None = None,
+        timeout_seconds: float | None = None,
+        rate_limit: int | None = None,
+        rate_limit_window_seconds: float | None = None,
+        timeout_controller: Any | None = None,
     ) -> Callable[[_CallableT], _CallableT]:
         """Decorator to register a tool.
 
@@ -536,6 +552,10 @@ class MCPServer(Generic[LifespanResultT]):
                 - If None, auto-detects based on the function's return type annotation
                 - If True, creates a structured tool (return type annotation permitting)
                 - If False, unconditionally creates an unstructured tool
+            timeout_seconds: Optional maximum tool execution time in seconds
+            rate_limit: Optional maximum number of calls allowed within the rate-limit window
+            rate_limit_window_seconds: Rate-limit window in seconds; required when rate_limit is set
+            timeout_controller: Internal timeout controller used by tests
 
         Example:
             ```python
@@ -574,6 +594,10 @@ class MCPServer(Generic[LifespanResultT]):
                 icons=icons,
                 meta=meta,
                 structured_output=structured_output,
+                timeout_seconds=timeout_seconds,
+                rate_limit=rate_limit,
+                rate_limit_window_seconds=rate_limit_window_seconds,
+                timeout_controller=timeout_controller,
             )
             return fn
 

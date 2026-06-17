@@ -5,6 +5,7 @@
 Install these before anything else.
 
 - Git: https://git-scm.com/downloads
+- Node.js (includes npm): https://nodejs.org/en/download
 - uv (Python package manager): https://docs.astral.sh/uv/getting-started/installation/
 
 You do not need to install Python separately. uv handles that.
